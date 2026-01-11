@@ -16,6 +16,7 @@
     "quick-test": "node scripts/quick-test.js",
     "backup-secure": "node scripts/secure-backup.js create",
     "backup-list": "node scripts/secure-backup.js list",
+    "migrate": "node scripts/migrate-to-multiproject.js",
     "test-api-security": "node scripts/test-api-security.js",
     "test-security": "node scripts/test-security-simple.js",
     "test-server": "node scripts/test-server-api.js",
@@ -24,18 +25,24 @@
     "test-readonly": "node scripts/test-readonly-endpoint.js",
     "analyze-load": "node scripts/analyze-load.js",
     "monitor-realtime": "node scripts/monitor-realtime.js",
-    "test-telegram-webapp": "node scripts/test-telegram-webapp.js"
+    "test-telegram-webapp": "node scripts/test-telegram-webapp.js",
+    "test-telegram-bot": "node scripts/test-telegram-bot.js",
+    "test-update-referal": "node scripts/test-update-referal.js"
   },
   "dependencies": {
     "axios": "^1.7.9",
     "body-parser": "^1.20.3",
+    "connect-mongo": "^6.0.0",
     "dotenv": "^16.4.7",
     "ejs": "^3.1.10",
     "express": "^4.21.2",
     "express-ejs-layouts": "^2.5.1",
+    "express-session": "^1.18.2",
     "mongoose": "^8.10.1",
     "morgan": "^1.10.0",
-    "node-fetch": "^3.3.2"
+    "node-fetch": "^3.3.2",
+    "node-telegram-bot-api": "^0.66.0",
+    "socket.io": "^4.7.5"
   },
   "devDependencies": {
     "nodemon": "^3.1.9"

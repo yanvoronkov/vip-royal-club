@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>Dashboard - RoyalQ Salebot</title>
+	<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+	<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+	<style>
+		body {
+			background: #f5f7fa;
+			font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+		}
+		.navbar {
+			background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+			box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+		}
+		.container-main {
+			max-width: 1200px;
+			margin: 40px auto;
+			padding: 0 20px;
+		}
+		.welcome-card {
+			background: white;
+			border-radius: 15px;
+			padding: 30px;
+			box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+			margin-bottom: 30px;
+		}
+		.user-info {
+			display: flex;
+			align-items: center;
+			gap: 15px;
+		}
+		.user-avatar {
+			width: 60px;
+			height: 60px;
+			border-radius: 50%;
+			background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			color: white;
+			font-size: 24px;
+			font-weight: bold;
+		}
+		.badge-role {
+			display: inline-block;
+			padding: 4px 12px;
+			border-radius: 20px;
+			font-size: 12px;
+			font-weight: 600;
+		}
+		.badge-admin {
+			background: #ffd700;
+			color: #333;
+		}
+		.badge-manager {
+			background: #4CAF50;
+			color: white;
+		}
+		.badge-viewer {
+			background: #2196F3;
+			color: white;
+		}
+		.info-card {
+			background: white;
+			border-radius: 15px;
+			padding: 25px;
+			box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+		}
+		.info-icon {
+			font-size: 48px;
+			margin-bottom: 15px;
+			background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+			-webkit-background-clip: text;
+			-webkit-text-fill-color: transparent;
+		}
+	</style>
+</head>
+<body>
+	<!-- Навигация -->
+	<nav class="navbar navbar-dark">
+		<div class="container-fluid">
+			<a class="navbar-brand" href="/">
+				<i class="fas fa-robot me-2"></i>
+				RoyalQ Salebot
+			</a>
+			<div class="d-flex align-items-center gap-3">
+				<span class="text-white">
+					<i class="fas fa-user-circle me-1"></i>
+					<%= user.firstName || user.username || 'Пользователь' %>
+				</span>
+				<a href="/logout" class="btn btn-outline-light btn-sm">
+					<i class="fas fa-sign-out-alt me-1"></i>
+					Выход
+				</a>
+			</div>
+		</div>
+	</nav>
+
+	<div class="container-main">
+		<!-- Приветствие -->
+		<div class="welcome-card">
+			<div class="user-info">
+				<% if (user.photoUrl) { %>
+					<img src="<%= user.photoUrl %>" alt="Avatar" class="user-avatar" style="object-fit: cover;">
+				<% } else { %>
+					<div class="user-avatar">
+						<%= (user.firstName || user.username || 'U').charAt(0).toUpperCase() %>
+					</div>
+				<% } %>
+				<div>
+					<h2 class="mb-1">
+						Добро пожаловать, <%= user.firstName || user.username || 'Пользователь' %>!
+					</h2>
+					<div>
+						<span class="badge-role <%= 'badge-' + user.role %>">
+							<% if (user.role === 'admin') { %>
+								<i class="fas fa-crown me-1"></i>Администратор
+							<% } else if (user.role === 'manager') { %>
+								<i class="fas fa-user-tie me-1"></i>Менеджер
+							<% } else { %>
+								<i class="fas fa-eye me-1"></i>Просмотр
+							<% } %>
+						</span>
+						<% if (user.username) { %>
+							<span class="text-muted ms-2">@<%= user.username %></span>
+						<% } %>
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<!-- Информационные карточки -->
+		<div class="row g-4">
+			<div class="col-md-4">
+				<div class="info-card text-center">
+					<div class="info-icon">
+						<i class="fas fa-check-circle"></i>
+					</div>
+					<h5>Авторизация работает!</h5>
+					<p class="text-muted">Вы успешно авторизовались через Telegram</p>
+				</div>
+			</div>
+			<div class="col-md-4">
+				<div class="info-card text-center">
+					<div class="info-icon">
+						<i class="fas fa-rocket"></i>
+					</div>
+					<h5>Следующий этап</h5>
+					<p class="text-muted">Создание системы управления проектами и ботами</p>
+				</div>
+			</div>
+			<div class="col-md-4">
+				<div class="info-card text-center">
+					<div class="info-icon">
+						<i class="fas fa-robot"></i>
+					</div>
+					<h5>Функционал</h5>
+					<p class="text-muted">Мульти-бот платформа с автоматизацией</p>
+				</div>
+			</div>
+		</div>
+
+		<!-- Отладочная информация -->
+		<div class="welcome-card mt-4">
+			<h5><i class="fas fa-info-circle me-2"></i>Информация о сессии</h5>
+			<table class="table table-sm">
+				<tbody>
+					<tr>
+						<td><strong>User ID:</strong></td>
+						<td><%= user.userId %></td>
+					</tr>
+					<tr>
+						<td><strong>Telegram ID:</strong></td>
+						<td><%= user.telegramId %></td>
+					</tr>
+					<tr>
+						<td><strong>Роль:</strong></td>
+						<td><%= user.role %></td>
+					</tr>
+					<tr>
+						<td><strong>Имя:</strong></td>
+						<td><%= user.firstName || '-' %> <%= user.lastName || '' %></td>
+					</tr>
+					<tr>
+						<td><strong>Username:</strong></td>
+						<td><%= user.username ? '@' + user.username : '-' %></td>
+					</tr>
+				</tbody>
+			</table>
+		</div>
+
+		<!-- Доступные ссылки -->
+		<div class="welcome-card mt-4">
+			<h5><i class="fas fa-link me-2"></i>Быстрые ссылки</h5>
+			<div class="list-group">
+				<a href="/network" class="list-group-item list-group-item-action">
+					<i class="fas fa-sitemap me-2"></i>Реферальная сеть
+				</a>
+				<a href="/telegram" class="list-group-item list-group-item-action">
+					<i class="fas fa-comments me-2"></i>Telegram Чаты
+				</a>
+				<a href="/logout" class="list-group-item list-group-item-action text-danger">
+					<i class="fas fa-sign-out-alt me-2"></i>Выход из системы
+				</a>
+			</div>
+		</div>
+	</div>
+
+	<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

@@ -19,6 +19,12 @@ import { monitorRequests, getStats } from './middleware/request-monitor.js';
 import referalRoutes from './routes/referal.routes.js';
 import paymentRoutes from './routes/payment.routes.js';
 import readonlyRoutes from './routes/readonly.routes.js';
+import telegramRoutes from './routes/telegram.routes.js';
+import authRoutes from './routes/auth.routes.js';
+import projectRoutes from './routes/project.routes.js';
+import botRoutes from './routes/bot.routes.js';
+import automationRoutes from './routes/automation.routes.js';
+import { attachUserToLocals } from './middleware/auth.middleware.js';
 
 const app = express();
 
@@ -26,6 +32,30 @@ const app = express();
 app.use(morgan('dev'));
 app.use(bodyParser.json());
 app.use(bodyParser.urlencoded({ extended: true }));
+
+// Сессии (должно быть ПЕРЕД роутами)
+import session from 'express-session';
+import MongoStore from 'connect-mongo';
+
+app.use(session({
+	secret: process.env.SESSION_SECRET || 'royalq-salebot-secret-change-in-production',
+	resave: false,
+	saveUninitialized: false,
+	store: MongoStore.create({
+		mongoUrl: process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/royalq_salebot',
+		ttl: 14 * 24 * 60 * 60, // 14 дней
+		collectionName: 'sessions'
+	}),
+	cookie: {
+		maxAge: 14 * 24 * 60 * 60 * 1000, // 14 дней
+		httpOnly: true,
+		secure: process.env.NODE_ENV === 'production', // HTTPS только в продакшене
+		sameSite: 'lax'
+	}
+}));
+
+// Добавляем информацию о пользователе в res.locals для шаблонов
+app.use(attachUserToLocals);
 
 // Мониторинг запросов
 app.use(monitorRequests);
@@ -70,9 +100,14 @@ app.get('/health', (req, res) => {
 app.get('/stats', getStats);
 
 // Маршруты
+app.use('/', authRoutes); // Auth routes (login, logout, callback)
 app.use('/', referalRoutes);
 app.use('/', paymentRoutes);
 app.use('/', readonlyRoutes);
+app.use('/', telegramRoutes);
+app.use('/', projectRoutes); // Project API
+app.use('/', botRoutes); // Bot API
+app.use('/', automationRoutes); // Automation API
 
 // Обработчик ошибок
 app.use(errorHandler);

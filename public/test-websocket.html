@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>Тест WebSocket - RoyalQ Salebot</title>
+	<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+	<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+	<style>
+		.chat-container {
+			height: 400px;
+			border: 1px solid #ddd;
+			border-radius: 10px;
+			overflow-y: auto;
+			padding: 15px;
+			background: #f8f9fa;
+		}
+
+		.message {
+			margin-bottom: 10px;
+			padding: 8px 12px;
+			border-radius: 15px;
+			max-width: 80%;
+		}
+
+		.message.bot {
+			background: #007bff;
+			color: white;
+			margin-right: auto;
+		}
+
+		.message.user {
+			background: #28a745;
+			color: white;
+			margin-left: auto;
+		}
+
+		.status {
+			padding: 5px 10px;
+			border-radius: 5px;
+			margin-bottom: 10px;
+		}
+
+		.status.connected {
+			background: #d4edda;
+			color: #155724;
+		}
+
+		.status.disconnected {
+			background: #f8d7da;
+			color: #721c24;
+		}
+	</style>
+</head>
+
+<body class="bg-light">
+	<div class="container mt-4">
+		<div class="row justify-content-center">
+			<div class="col-md-8">
+				<div class="card">
+					<div class="card-header">
+						<h5 class="mb-0">
+							<i class="fas fa-comments me-2"></i>
+							Тест WebSocket - Чат в реальном времени
+						</h5>
+					</div>
+					<div class="card-body">
+						<div id="status" class="status disconnected">
+							<i class="fas fa-circle me-1"></i>
+							Отключен
+						</div>
+
+						<div class="mb-3">
+							<label for="chatId" class="form-label">ID чата для тестирования:</label>
+							<input type="number" id="chatId" class="form-control" value="214879489"
+								placeholder="Введите ID чата">
+						</div>
+
+						<div class="mb-3">
+							<button id="connectBtn" class="btn btn-primary me-2">
+								<i class="fas fa-plug me-1"></i>
+								Подключиться
+							</button>
+							<button id="disconnectBtn" class="btn btn-secondary me-2" disabled>
+								<i class="fas fa-unlink me-1"></i>
+								Отключиться
+							</button>
+							<button id="getHistoryBtn" class="btn btn-info" disabled>
+								<i class="fas fa-history me-1"></i>
+								Загрузить историю
+							</button>
+						</div>
+
+						<div class="chat-container" id="chatContainer">
+							<div class="text-center text-muted">
+								<i class="fas fa-comments fa-2x mb-2"></i>
+								<p>Подключитесь к чату для просмотра сообщений</p>
+							</div>
+						</div>
+
+						<div class="mt-3">
+							<div class="input-group">
+								<input type="text" id="messageInput" class="form-control"
+									placeholder="Введите сообщение..." disabled>
+								<button id="sendBtn" class="btn btn-success" disabled>
+									<i class="fas fa-paper-plane"></i>
+								</button>
+							</div>
+						</div>
+
+						<div class="mt-3">
+							<h6>Лог событий:</h6>
+							<div id="logContainer" class="bg-dark text-light p-2 rounded"
+								style="height: 150px; overflow-y: auto; font-family: monospace; font-size: 12px;">
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<script src="/socket.io/socket.io.js"></script>
+	<script>
+		let socket = null;
+		let currentChatId = null;
+
+		const statusEl = document.getElementById('status');
+		const chatIdInput = document.getElementById('chatId');
+		const connectBtn = document.getElementById('connectBtn');
+		const disconnectBtn = document.getElementById('disconnectBtn');
+		const getHistoryBtn = document.getElementById('getHistoryBtn');
+		const messageInput = document.getElementById('messageInput');
+		const sendBtn = document.getElementById('sendBtn');
+		const chatContainer = document.getElementById('chatContainer');
+		const logContainer = document.getElementById('logContainer');
+
+		function log(message) {
+			const timestamp = new Date().toLocaleTimeString();
+			logContainer.innerHTML += `[${timestamp}] ${message}\n`;
+			logContainer.scrollTop = logContainer.scrollHeight;
+		}
+
+		function updateStatus(connected) {
+			if (connected) {
+				statusEl.className = 'status connected';
+				statusEl.innerHTML = '<i class="fas fa-circle me-1"></i>Подключен';
+				connectBtn.disabled = true;
+				disconnectBtn.disabled = false;
+				getHistoryBtn.disabled = false;
+				messageInput.disabled = false;
+				sendBtn.disabled = false;
+			} else {
+				statusEl.className = 'status disconnected';
+				statusEl.innerHTML = '<i class="fas fa-circle me-1"></i>Отключен';
+				connectBtn.disabled = false;
+				disconnectBtn.disabled = true;
+				getHistoryBtn.disabled = true;
+				messageInput.disabled = true;
+				sendBtn.disabled = true;
+			}
+		}
+
+		function addMessage(message, isBot = false) {
+			const messageEl = document.createElement('div');
+			messageEl.className = `message ${isBot ? 'bot' : 'user'}`;
+			messageEl.innerHTML = `
+                <div>${escapeHtml(message.text || message)}</div>
+                <small class="opacity-75">
+                    ${new Date(message.createdAt || new Date()).toLocaleString('ru-RU')}
+                    ${isBot ? '<i class="fas fa-robot ms-1"></i>' : ''}
+                </small>
+            `;
+			chatContainer.appendChild(messageEl);
+			chatContainer.scrollTop = chatContainer.scrollHeight;
+		}
+
+		function escapeHtml(text) {
+			const div = document.createElement('div');
+			div.textContent = text;
+			return div.innerHTML;
+		}
+
+		function clearChat() {
+			chatContainer.innerHTML = '';
+		}
+
+		// Подключение к WebSocket
+		connectBtn.addEventListener('click', () => {
+			currentChatId = parseInt(chatIdInput.value);
+			if (!currentChatId) {
+				alert('Введите ID чата');
+				return;
+			}
+
+			socket = io();
+			log(`Подключение к чату ${currentChatId}...`);
+
+			socket.on('connect', () => {
+				log('WebSocket подключен');
+				updateStatus(true);
+				socket.emit('join_chat', { chatId: currentChatId });
+			});
+
+			socket.on('disconnect', () => {
+				log('WebSocket отключен');
+				updateStatus(false);
+			});
+
+			socket.on('chat_joined', (data) => {
+				log(`Присоединились к чату: ${JSON.stringify(data)}`);
+			});
+
+			socket.on('new_message', (data) => {
+				log(`Новое сообщение: ${JSON.stringify(data)}`);
+				if (data.success && data.message) {
+					addMessage(data.message, data.message.isFromBot);
+				}
+			});
+
+			socket.on('message_history', (data) => {
+				log(`История сообщений получена: ${data.messages.length} сообщений`);
+				clearChat();
+				if (data.messages && data.messages.length > 0) {
+					data.messages.forEach(message => {
+						addMessage(message, message.isFromBot);
+					});
+				} else {
+					chatContainer.innerHTML = '<div class="text-center text-muted">Нет сообщений в истории</div>';
+				}
+			});
+
+			socket.on('message_error', (data) => {
+				log(`Ошибка сообщения: ${JSON.stringify(data)}`);
+				alert('Ошибка: ' + data.error);
+			});
+
+			socket.on('history_error', (data) => {
+				log(`Ошибка истории: ${JSON.stringify(data)}`);
+				alert('Ошибка истории: ' + data.error);
+			});
+		});
+
+		// Отключение от WebSocket
+		disconnectBtn.addEventListener('click', () => {
+			if (socket) {
+				socket.emit('leave_chat', { chatId: currentChatId });
+				socket.disconnect();
+				socket = null;
+				log('Отключились от чата');
+				updateStatus(false);
+				clearChat();
+			}
+		});
+
+		// Загрузка истории сообщений
+		getHistoryBtn.addEventListener('click', () => {
+			if (socket && currentChatId) {
+				log('Запрос истории сообщений...');
+				socket.emit('get_message_history', { chatId: currentChatId, limit: 50 });
+			}
+		});
+
+		// Отправка сообщения
+		sendBtn.addEventListener('click', () => {
+			const message = messageInput.value.trim();
+			if (!message || !socket || !currentChatId) return;
+
+			log(`Отправка сообщения: ${message}`);
+			socket.emit('send_message', { chatId: currentChatId, text: message });
+			messageInput.value = '';
+		});
+
+		// Отправка по Enter
+		messageInput.addEventListener('keypress', (e) => {
+			if (e.key === 'Enter') {
+				sendBtn.click();
+			}
+		});
+
+		// Инициализация
+		updateStatus(false);
+		log('Тест WebSocket готов к использованию');
+	</script>
+</body>
+
+</html>
