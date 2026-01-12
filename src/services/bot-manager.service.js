@@ -385,6 +385,10 @@ class BotManager {
 		const chatId = msg.chat.id;
 		const user = msg.from;
 
+		// Проверяем существует ли чат до upsert
+		const existingChat = await Chat.findOne({ chatId, botId: botConfig.botId });
+		const isNewChat = !existingChat;
+
 		const chat = await Chat.findOneAndUpdate(
 			{ chatId, botId: botConfig.botId },
 			{
@@ -405,6 +409,18 @@ class BotManager {
 			},
 			{ upsert: true, new: true }
 		);
+
+		// Если чат был только что создан, отправляем событие new_chat
+		if (isNewChat && chat) {
+			const socketService = (await import('./socket.service.js')).default;
+			if (socketService) {
+				await socketService.io.emit('new_chat', {
+					chat: chat.toObject(),
+					success: true
+				});
+				console.log(`📢 Новый чат создан: ${chatId} для проекта ${botConfig.projectId}`);
+			}
+		}
 
 		return chat;
 	}

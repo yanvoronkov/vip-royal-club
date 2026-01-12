@@ -17,15 +17,19 @@
 		.chats-header { padding: 15px; border-bottom: 1px solid #e0e0e0; background: white; }
 		.chats-list { flex: 1; overflow-y: auto; }
 		
-		.chat-item { padding: 12px 15px; border-bottom: 1px solid #e9ecef; cursor: pointer; transition: background 0.2s; background: white; }
+		.chat-item { padding: 12px 15px; border-bottom: 1px solid #e9ecef; cursor: pointer; transition: background 0.2s; background: white; position: relative; }
 		.chat-item:hover { background: #f8f9fa; }
+		.chat-item:hover .chat-delete-btn { opacity: 1; }
 		.chat-item.active { background: #e7f3ff; border-left: 3px solid #0d6efd; }
-		.chat-name { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+		.chat-name { font-weight: 600; font-size: 14px; margin-bottom: 4px; display: flex; justify-content: space-between; align-items: center; }
 		.chat-preview { font-size: 12px; color: #6c757d; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+		.chat-delete-btn { opacity: 0; transition: opacity 0.2s; background: #dc3545; color: white; border: none; border-radius: 4px; padding: 4px 8px; font-size: 11px; cursor: pointer; }
+		.chat-delete-btn:hover { background: #bb2d3b; }
+		.unread-badge { background: #dc3545; color: white; font-size: 11px; padding: 2px 7px; border-radius: 10px; font-weight: 600; min-width: 18px; text-align: center; }
 		
 		/* Область сообщений */
 		.messages-area { flex: 1; display: flex; flex-direction: column; }
-		.messages-header { padding: 15px 20px; border-bottom: 1px solid #e0e0e0; background: white; }
+		.messages-header { padding: 15px 20px; border-bottom: 1px solid #e0e0e0; background: white; display: flex; justify-content: space-between; align-items: center; }
 		.messages-body { flex: 1; overflow-y: auto; padding: 20px; background: #f8f9fa; }
 		.messages-footer { padding: 15px 20px; border-top: 1px solid #e0e0e0; background: white; }
 		
@@ -43,6 +47,16 @@
 		
 		.send-form { display: flex; gap: 10px; }
 		.send-form input { flex: 1; }
+		
+		/* Правый сайдбар с информацией о клиенте */
+		.client-info-sidebar { width: 300px; border-left: 1px solid #e0e0e0; background: white; display: none; flex-direction: column; }
+		.client-info-sidebar.show { display: flex; }
+		.client-info-header { padding: 15px 20px; border-bottom: 1px solid #e0e0e0; background: #f8f9fa; }
+		.client-info-body { flex: 1; overflow-y: auto; padding: 20px; }
+		.client-info-item { margin-bottom: 20px; }
+		.client-info-label { font-size: 11px; font-weight: 600; text-transform: uppercase; color: #6c757d; margin-bottom: 6px; }
+		.client-info-value { font-size: 14px; color: #212529; word-break: break-all; }
+		.client-avatar-large { width: 80px; height: 80px; border-radius: 50%; background: #667eea; color: white; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 32px; margin: 0 auto 15px; }
 	</style>
 </head>
 <body>
@@ -70,6 +84,11 @@
 						<div class="small text-muted" id="chatUsername"></div>
 					</div>
 				</div>
+				<div>
+					<button class="btn btn-sm btn-outline-primary" id="toggleClientInfo">
+						<i class="fas fa-info-circle"></i> Информация
+					</button>
+				</div>
 			</div>
 			
 			<div class="messages-body" id="messagesBody">
@@ -87,6 +106,47 @@
 				</form>
 			</div>
 		</div>
+
+		<!-- Правый сайдбар с информацией о клиенте -->
+		<div class="client-info-sidebar" id="clientInfoSidebar">
+			<div class="client-info-header">
+				<h6 class="mb-0"><i class="fas fa-user me-2"></i>Информация о клиенте</h6>
+			</div>
+			<div class="client-info-body" id="clientInfoBody">
+				<div class="text-center">
+					<div class="client-avatar-large" id="clientAvatarLarge">?</div>
+					<h5 id="clientNameLarge">Клиент</h5>
+					<p class="text-muted small" id="clientUsernameLarge">@username</p>
+				</div>
+				
+				<hr>
+				
+				<div class="client-info-item">
+					<div class="client-info-label">Platform ID (Telegram)</div>
+					<div class="client-info-value" id="clientPlatformId">—</div>
+				</div>
+				
+				<div class="client-info-item">
+					<div class="client-info-label">Client ID (Internal)</div>
+					<div class="client-info-value" id="clientInternalId">—</div>
+				</div>
+				
+				<div class="client-info-item">
+					<div class="client-info-label">Имя</div>
+					<div class="client-info-value" id="clientFullName">—</div>
+				</div>
+				
+				<div class="client-info-item">
+					<div class="client-info-label">Username</div>
+					<div class="client-info-value" id="clientUsername">—</div>
+				</div>
+				
+				<div class="client-info-item">
+					<div class="client-info-label">Последнее сообщение</div>
+					<div class="client-info-value" id="clientLastMessage">—</div>
+				</div>
+			</div>
+		</div>
 	</div>
 
 	<script src="/socket.io/socket.io.js"></script>
@@ -95,6 +155,8 @@
 		let socket;
 		let currentChatId = null;
 		let chats = [];
+		let currentChat = null;
+		const unreadCounts = new Map(); // Счётчик непрочитанных сообщений
 
 		// Подключение Socket.IO
 		function initSocket() {
@@ -110,12 +172,27 @@
 				// data.message содержит сообщение
 				const msg = data.message || data;
 				
+				// Если это сообщение в текущем открытом чате - отображаем
 				if (currentChatId && parseInt(msg.chatId) === parseInt(currentChatId)) {
 					appendMessage(msg);
 					scrollToBottom();
 				}
 				
+				// Если это входящее сообщение НЕ в активном чате - увеличиваем счётчик
+				if (!msg.isFromBot && (!currentChatId || parseInt(msg.chatId) !== parseInt(currentChatId))) {
+					console.log('📬 Непрочитанное сообщение в чате:', msg.chatId);
+					incrementUnreadCount(parseInt(msg.chatId));
+				}
+				
 				updateChatPreview(msg.chatId, msg.text);
+			});
+
+			// Новый чат создан
+			socket.on('new_chat', (data) => {
+				console.log('Новый чат создан:', data);
+				if (data.chat && data.chat.projectId === projectId) {
+					loadChats(); // Перезагружаем список чатов
+				}
 			});
 
 			socket.on('chatListUpdate', (data) => {
@@ -153,6 +230,8 @@
 		function renderChats(chats) {
 			const container = document.getElementById('chatsList');
 			
+			console.log('🎨 Перерисовка чатов. Всего непрочитанных:', Array.from(unreadCounts.entries()));
+			
 			if (chats.length === 0) {
 				container.innerHTML = `
 					<div class="empty-state" style="padding: 40px 20px;">
@@ -163,29 +242,47 @@
 				return;
 			}
 
-			container.innerHTML = chats.map(chat => `
-				<div class="chat-item ${currentChatId === chat.chatId ? 'active' : ''}" 
-					 onclick="selectChat(${chat.chatId})" 
-					 data-chat-id="${chat.chatId}">
-					<div class="chat-name">${escapeHtml(chat.firstName || chat.username || 'Пользователь')}</div>
-					<div class="chat-preview">${chat.username ? '@' + chat.username : ''}</div>
-				</div>
-			`).join('');
+			container.innerHTML = chats.map(chat => {
+				const unreadCount = unreadCounts.get(chat.chatId) || 0;
+				const unreadBadge = unreadCount > 0 ? `<span class="unread-badge">${unreadCount}</span>` : '';
+				
+				console.log(`Chat ${chat.chatId}: unreadCount=${unreadCount}, badge="${unreadBadge}"`);
+				
+				return `
+					<div class="chat-item ${currentChatId === chat.chatId ? 'active' : ''}" 
+						 onclick="selectChat(${chat.chatId})" 
+						 data-chat-id="${chat.chatId}">
+						<div class="chat-name">
+							<span>${escapeHtml(chat.firstName || chat.username || 'Пользователь')}</span>
+							<div style="display: flex; gap: 6px; align-items: center;">
+								${unreadBadge}
+								<button class="chat-delete-btn" onclick="event.stopPropagation(); deleteChat(${chat.chatId})">
+									<i class="fas fa-trash"></i>
+								</button>
+							</div>
+						</div>
+						<div class="chat-preview">${chat.username ? '@' + chat.username : ''}</div>
+					</div>
+				`;
+			}).join('');
 		}
 
 		// Выбор чата
 		async function selectChat(chatId) {
 			currentChatId = chatId;
 			
-		// Присоединяемся к комнате чата для получения событий в реальном времени
-		if (socket && socket.connected) {
-			// Находим чат чтобы получить botId
-			const chat = chats.find(c => c.chatId === chatId);
-			const botId = chat ? chat.botId : null;
-			// Отправляем chatId и botId для изоляции
-			socket.emit('join', { chatId, botId });
-			console.log('🔗 Присоединились к комнате чата:', chatId, 'botId:', botId);
-		}
+			// Сбрасываем счётчик непрочитанных
+			resetUnreadCount(chatId);
+			
+			// Присоединяемся к комнате чата для получения событий в реальном времени
+			if (socket && socket.connected) {
+				// Находим чат чтобы получить botId
+				const chat = chats.find(c => c.chatId === chatId);
+				const botId = chat ? chat.botId : null;
+				// Отправляем chatId и botId для изоляции
+				socket.emit('join', { chatId, botId });
+				console.log('🔗 Присоединились к комнате чата:', chatId, 'botId:', botId);
+			}
 			
 			// Обновляем активный чат в списке
 			document.querySelectorAll('.chat-item').forEach(item => {
@@ -195,24 +292,93 @@
 			// Ищем чат в списке
 			const chat = chats.find(c => c.chatId === chatId);
 			if (!chat) return;
+			
+			currentChat = chat;
 
 			// Обновляем заголовок
-			document.getElementById('messagesHeader').style.display = 'block';
+			document.getElementById('messagesHeader').style.display = 'flex';
 			document.getElementById('messagesFooter').style.display = 'block';
 			document.getElementById('chatAvatar').textContent = (chat.firstName || chat.username || '?')[0].toUpperCase();
 			document.getElementById('chatName').textContent = chat.firstName || chat.username || 'Пользователь';
 			document.getElementById('chatUsername').textContent = chat.username ? '@' + chat.username : '';
 
+			// Обновляем информацию о клиенте в правом сайдбаре
+			updateClientInfo(chat);
+
 			// Загружаем сообщения
 			await loadMessages(chatId, chat);
+		}
+
+		// Обновление информации о клиенте
+		function updateClientInfo(chat) {
+			document.getElementById('clientAvatarLarge').textContent = (chat.firstName || chat.username || '?')[0].toUpperCase();
+			document.getElementById('clientNameLarge').textContent = chat.firstName || chat.username || 'Пользователь';
+			document.getElementById('clientUsernameLarge').textContent = chat.username ? '@' + chat.username : '';
+			
+			document.getElementById('clientPlatformId').textContent = chat.userId || chat.chatId || '—';
+			document.getElementById('clientInternalId').textContent = chat._id || '—';
+			
+			const fullName = [chat.firstName, chat.lastName].filter(Boolean).join(' ') || '—';
+			document.getElementById('clientFullName').textContent = fullName;
+			document.getElementById('clientUsername').textContent = chat.username ? '@' + chat.username : '—';
+			
+			const lastMessageDate = chat.lastMessageAt ? new Date(chat.lastMessageAt).toLocaleString('ru-RU') : '—';
+			document.getElementById('clientLastMessage').textContent = lastMessageDate;
+		}
+
+		// Переключение сайдбара с информацией
+		document.getElementById('toggleClientInfo').addEventListener('click', () => {
+			const sidebar = document.getElementById('clientInfoSidebar');
+			sidebar.classList.toggle('show');
+		});
+
+		// Удаление чата
+		async function deleteChat(chatId) {
+			if (!confirm('Вы уверены, что хотите удалить этот чат? Все сообщения будут также удалены.')) {
+				return;
+			}
+
+			try {
+				const response = await fetch(`/telegram/api/chats/${chatId}`, {
+					method: 'DELETE'
+				});
+
+				const result = await response.json();
+
+				if (result.success) {
+					// Если удалили текущий чат, сбрасываем выбор
+					if (currentChatId === chatId) {
+						currentChatId = null;
+						currentChat = null;
+						document.getElementById('messagesHeader').style.display = 'none';
+						document.getElementById('messagesFooter').style.display = 'none';
+						document.getElementById('clientInfoSidebar').classList.remove('show');
+						document.getElementById('messagesBody').innerHTML = `
+							<div class="empty-state">
+								<i class="fas fa-comments"></i>
+								<h5>Выберите чат</h5>
+								<p class="text-muted">Выберите чат из списка слева</p>
+							</div>
+						`;
+					}
+
+					// Перезагружаем список чатов
+					await loadChats();
+				} else {
+					alert('Ошибка удаления чата: ' + result.message);
+				}
+			} catch (error) {
+				console.error('Ошибка удаления чата:', error);
+				alert('Ошибка удаления чата');
+			}
 		}
 
 		// Загрузка сообщений
 		async function loadMessages(chatId, chat) {
 			try {
-			const botId = chat ? chat.botId : null;
-			const url = botId ? `/telegram/api/chats/${chatId}/messages?limit=50&botId=${botId}` : `/telegram/api/chats/${chatId}/messages?limit=50`;
-			const response = await fetch(url);
+				const botId = chat ? chat.botId : null;
+				const url = botId ? `/telegram/api/chats/${chatId}/messages?limit=50&botId=${botId}` : `/telegram/api/chats/${chatId}/messages?limit=50`;
+				const response = await fetch(url);
 				const result = await response.json();
 				
 				if (result.success && result.data && result.data.messages) {
@@ -281,6 +447,19 @@
 		function updateChatPreview(chatId, text) {
 			const chatItem = document.querySelector(`[data-chat-id="${chatId}"]`);
 			if (chatItem) {
+
+		// Увеличить счётчик непрочитанных
+		function incrementUnreadCount(chatId) {
+			const count = (unreadCounts.get(chatId) || 0) + 1;
+			unreadCounts.set(chatId, count);
+			renderChats(chats); // Перерисовываем список чатов с новым badge
+		}
+
+		// Сбросить счётчик при открытии чата
+		function resetUnreadCount(chatId) {
+			unreadCounts.set(chatId, 0);
+			renderChats(chats); // Перерисовываем список чатов
+		}
 				const preview = chatItem.querySelector('.chat-preview');
 				if (preview) {
 					preview.textContent = text.substring(0, 40) + (text.length > 40 ? '...' : '');
@@ -328,6 +507,21 @@
 		function scrollToBottom() {
 			const container = document.getElementById('messagesBody');
 			container.scrollTop = container.scrollHeight;
+		}
+		
+		// Увеличить счётчик непрочитанных
+		function incrementUnreadCount(chatId) {
+			const count = (unreadCounts.get(chatId) || 0) + 1;
+			unreadCounts.set(chatId, count);
+			console.log(`🔔 Непрочитанных в чате ${chatId}: ${count}`);
+			renderChats(chats); // Перерисовываем список чатов с новым badge
+		}
+
+		// Сбросить счётчик при открытии чата
+		function resetUnreadCount(chatId) {
+			unreadCounts.set(chatId, 0);
+			console.log(`✅ Счётчик сброшен для чата ${chatId}`);
+			renderChats(chats); // Перерисовываем список чатов
 		}
 
 		// Инициализация
