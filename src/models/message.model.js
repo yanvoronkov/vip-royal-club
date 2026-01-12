@@ -16,7 +16,7 @@ const messageSchema = new mongoose.Schema({
 	},
 	text: {
 		type: String,
-		required: true
+		default: ''
 	},
 	messageType: {
 		type: String,
@@ -44,6 +44,27 @@ const messageSchema = new mongoose.Schema({
 	metadata: {
 		type: mongoose.Schema.Types.Mixed,
 		default: {}
+	},
+	// Поля для фото
+	photoUrl: {
+		type: String,
+		default: null
+	},
+	photoFileId: {
+		type: String,
+		default: null
+	},
+	photoWidth: {
+		type: Number,
+		default: null
+	},
+	photoHeight: {
+		type: Number,
+		default: null
+	},
+	photoFileSize: {
+		type: Number,
+		default: null
 	}
 }, {
 	timestamps: true

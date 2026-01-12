@@ -14,6 +14,12 @@ import Bot from '../models/bot.model.js';
 import Chat from '../models/chat.model.js';
 import Message from '../models/message.model.js';
 import socketService from './socket.service.js';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 class BotManager {
 	constructor() {
@@ -174,40 +180,34 @@ class BotManager {
 	 * Настройка обработчиков событий для бота
 	 */
 	setupBotHandlers(botInstance, botConfig) {
-		const botId = botConfig.botId;
+		console.log(`🔌 Настройка обработчиков для бота ${botConfig.botId}`);
 
-		// Команда /start
-		botInstance.onText(/\/start/, async (msg) => {
-			await this.handleStartCommand(msg, botConfig);
+		// Обработчик команд
+		botInstance.onText(/\/start/, (msg) => this.handleStartCommand(msg, botConfig));
+		botInstance.onText(/\/help/, (msg) => this.handleHelpCommand(msg, botConfig));
+		botInstance.onText(/\/login (.+)/, (msg, match) => this.handleLoginCommand(msg, match, botConfig));
+
+		// Обработчик обычных сообщений
+		botInstance.on('message', (msg) => {
+			this.handleMessage(msg, botConfig);
 		});
 
-		// Команда /help
-		botInstance.onText(/\/help/, async (msg) => {
-			await this.handleHelpCommand(msg, botConfig);
+		// Обработчик фото
+		botInstance.on('photo', (msg) => {
+			this.handlePhoto(msg, botConfig);
 		});
 
-		// Команда /login для авторизации
-		botInstance.onText(/\/login(?:\s+(\S+))?/, async (msg, match) => {
-			await this.handleLoginCommand(msg, match, botConfig);
+		// Обработчик изменения участников
+		botInstance.on('chat_member', (update) => {
+			this.handleChatMemberUpdate(update, botConfig);
 		});
 
-		// Входящие сообщения
-		botInstance.on('message', async (msg) => {
-			await this.handleMessage(msg, botConfig);
-		});
-
-		// Изменения статуса (блокировка/разблокировка)
-		botInstance.on('my_chat_member', async (update) => {
-			await this.handleChatMemberUpdate(update, botConfig);
-		});
-
-		// Обработка ошибок
-		botInstance.on('error', (error) => {
-			console.error(`Telegram Bot Error [${botId}]:`, error);
-		});
-
+		// Обработчик ошибок
 		botInstance.on('polling_error', (error) => {
-			console.error(`Telegram Bot Polling Error [${botId}]:`, error);
+			console.error(`❌ Polling error для бота ${botConfig.botId}:`, error.message);
+		});
+		botInstance.on('webhook_error', (error) => {
+			console.error(`❌ Webhook error для бота ${botConfig.botId}:`, error.message);
 		});
 	}
 
@@ -332,6 +332,11 @@ class BotManager {
 				return;
 			}
 
+			// Пропускаем фото (они обрабатываются в handlePhoto)
+			if (msg.photo) {
+				return;
+			}
+
 			const chatId = msg.chat.id;
 			await this.saveOrUpdateChat(msg, botConfig);
 			await this.saveMessage({
@@ -351,6 +356,66 @@ class BotManager {
 
 		} catch (error) {
 			console.error('Ошибка обработки сообщения:', error);
+		}
+	}
+
+	/**
+	 * Обработчик фото
+	 */
+	async handlePhoto(msg, botConfig) {
+		try {
+			console.log('📸 Получено фото от пользователя:', msg.from.id);
+			
+			const chatId = msg.chat.id;
+			await this.saveOrUpdateChat(msg, botConfig);
+			
+			// Получаем самое большое фото из массива
+			const photos = msg.photo;
+			const largestPhoto = photos[photos.length - 1];
+			
+			// Создаем уникальное имя файла
+			const timestamp = Date.now();
+			const fileName = `${timestamp}-${largestPhoto.file_id.substring(0, 10)}.jpg`;
+			const uploadDir = path.join(__dirname, '../../uploads/photos');
+			
+			// Скачиваем файл через встроенный метод bot.downloadFile
+			const bot = this.getBotInstance(botConfig.botId);
+			const downloadedPath = await bot.downloadFile(largestPhoto.file_id, uploadDir);
+			
+			// Переименовываем файл
+			const originalFileName = path.basename(downloadedPath);
+			const filePath = path.join(uploadDir, fileName);
+			fs.renameSync(downloadedPath, filePath);
+			console.log('💾 Файл сохранен:', fileName);
+			
+			// URL для доступа к файлу
+			const photoUrl = `/uploads/photos/${fileName}`;
+			
+			// Сохраняем сообщение в БД
+			const savedMessage = await this.saveMessage({
+				messageId: msg.message_id,
+				chatId: chatId,
+				userId: msg.from.id,
+				text: msg.caption || '',
+				messageType: 'photo',
+				isFromBot: false,
+				botId: botConfig.botId,
+				photoUrl: photoUrl,
+				photoFileId: largestPhoto.file_id,
+				photoWidth: largestPhoto.width,
+				photoHeight: largestPhoto.height,
+				photoFileSize: largestPhoto.file_size,
+				metadata: { originalMessage: msg }
+			});
+			
+			// Отправляем через Socket.IO
+			const socketService =(await import('./socket.service.js')).default;
+			if (socketService) {
+				await socketService.broadcastNewMessage(chatId, savedMessage, botConfig.botId);
+			}
+			
+		} catch (error) {
+			console.error('Ошибка обработки фото:', error);
 		}
 	}
 

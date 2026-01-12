@@ -65,6 +65,7 @@ app.use(webRateLimit);
 
 // Статические файлы
 app.use(express.static(path.join(__dirname, '..', 'public'))); // Поднимаемся на уровень вверх // Теперь __dirname определен!
+app.use('/uploads', express.static(path.join(__dirname, '..', 'uploads'))); // Раздача загруженных файлов
 
 // Шаблонизатор
 app.set('view engine', 'ejs');
